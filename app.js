@@ -7,21 +7,74 @@ function updateDisplay() {
     display.value = expression || "0";
 }
 
-async function calculate() {
+function evaluateExpression(input) {
+    let position = 0;
+
+    function parseExpression() {
+        let value = parseTerm();
+
+        while (input[position] === "+" || input[position] === "-") {
+            const operation = input[position++];
+            const right = parseTerm();
+            value = operation === "+" ? value + right : value - right;
+        }
+
+        return value;
+    }
+
+    function parseTerm() {
+        let value = parseUnary();
+
+        while (input[position] === "*" || input[position] === "/" || input[position] === "%") {
+            const operation = input[position++];
+            const right = parseUnary();
+            if ((operation === "/" || operation === "%") && right === 0) {
+                throw new Error("Cannot divide by zero");
+            }
+            if (operation === "*") value *= right;
+            if (operation === "/") value /= right;
+            if (operation === "%") value %= right;
+        }
+
+        return value;
+    }
+
+    function parseUnary() {
+        if (input[position] === "+") {
+            position++;
+            return parseUnary();
+        }
+        if (input[position] === "-") {
+            position++;
+            return -parseUnary();
+        }
+        return parsePrimary();
+    }
+
+    function parsePrimary() {
+        const start = position;
+        while (/[0-9.]/.test(input[position] || "")) position++;
+        const token = input.slice(start, position);
+
+        if (!token || !/^(?:\d+\.?\d*|\.\d+)$/.test(token)) {
+            throw new Error("Invalid expression");
+        }
+        return Number(token);
+    }
+
+    const result = parseExpression();
+    if (position !== input.length) throw new Error("Invalid expression");
+    if (!Number.isFinite(result)) throw new Error("Result is out of range");
+    return result;
+}
+
+function calculate() {
     if (expression === "0") return;
 
     try {
-        const response = await fetch("/calculate", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({ expression })
-        });
-        const data = await response.json();
-
-        if (!response.ok) throw new Error(data.error);
-
+        const result = evaluateExpression(expression);
         history.textContent = expression + " =";
-        expression = String(data.result);
+        expression = String(result);
         justCalculated = true;
         updateDisplay();
     } catch (error) {
@@ -69,7 +122,7 @@ document.querySelectorAll("[data-action]").forEach((button) => {
 
 document.addEventListener("keydown", (event) => {
     if (/^[0-9.+\-*/%]$/.test(event.key)) {
-        document.querySelector(`[data-value="${CSS.escape(event.key)}"]`)?.click();
+        document.querySelector('[data-value="' + CSS.escape(event.key) + '"]')?.click();
     } else if (event.key === "Enter" || event.key === "=") {
         calculate();
     } else if (event.key === "Backspace") {
